@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Video Studio — NLE Control Center</title>
+  <style>
+    :root {
+      --bg: #111216; --panel: #191b21; --border: #2a2e38;
+      --text: #f3f1ec; --muted: #9aa0ad; --gold: #f3b728; --red: #e53935; --green: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
+    header h1 { margin: 0; font-size: 16px; letter-spacing: 0.04em; }
+    .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #232732; color: var(--gold); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: 360px 1fr 340px; gap: 14px; padding: 14px; height: calc(100vh - 54px); }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; overflow: auto; }
+    .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .player-wrap { position: relative; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 9/16; background: #000; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+    video { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .safe-overlay { position: absolute; inset: 0; pointer-events: none; display: none; }
+    .safe-overlay.active { display: block; }
+    .sz-top { position: absolute; top: 0; left: 0; right: 0; height: 11.45%; background: rgba(229,57,53,0.22); border-bottom: 1px dashed #ef4444; font-size: 10px; padding: 4px; }
+    .sz-right { position: absolute; top: 39.5%; right: 0; width: 13.9%; bottom: 18.75%; background: rgba(243,183,40,0.18); border-left: 1px dashed #f3b728; }
+    .sz-bot { position: absolute; bottom: 0; left: 0; right: 0; height: 18.75%; background: rgba(229,57,53,0.22); border-top: 1px dashed #ef4444; font-size: 10px; padding: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; justify-content: center; }
+    button, select { background: #232732; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 12px; cursor: pointer; }
+    button.primary { background: var(--gold); color: #14110f; font-weight: 700; border-color: var(--gold); }
+    .timeline-track { display: flex; gap: 4px; margin: 8px 0 14px; }
+    .scene-block { flex: 1; padding: 8px; border-radius: 6px; background: #232732; border: 1px solid var(--border); cursor: pointer; font-size: 11px; }
+    .scene-block.active { border-color: var(--gold); background: #2d281c; }
+    .word { display: inline-block; padding: 2px 4px; margin: 1px; border-radius: 4px; cursor: pointer; font-size: 13px; color: #d4d4d8; }
+    .word:hover { background: #2d313d; }
+    .word.active { background: var(--gold); color: #14110f; font-weight: 700; }
+    .metric-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+    .pass { color: var(--green); font-weight: 700; }
+    .sfx-item { font-size: 11px; padding: 5px 8px; border-radius: 5px; background: #14161b; margin-bottom: 5px; display: flex; justify-content: space-between; cursor: pointer; }
+    pre { font-size: 11px; background: #111216; padding: 8px; border-radius: 6px; overflow: auto; max-height: 160px; color: #a1a1aa; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AI VIDEO STUDIO — NLE CONTROL CENTER</h1>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span class="badge" id="statusBadge">Loading...</span>
+      <a href="http://localhost:3100" target="_blank" style="color:#f3b728;font-size:12px;text-decoration:none;">Open Remotion Studio (:3100) ↗</a>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Master Preview</h2>
+      <div class="player-wrap">
+        <video id="player" controls src="/media/pillow_height_reel_v3.mp4"></video>
+        <div id="safeOverlay" class="safe-overlay">
+          <div class="sz-top">TOP UNSAFE (220px)</div>
+          <div class="sz-right"></div>
+          <div class="sz-bot">REELS BOTTOM UI (360px)</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="toggleSafeBtn">Toggle Safe Zones</button>
+        <select id="lutSelect">
+          <option value="warm_editorial">LUT: Warm Editorial</option>
+          <option value="clean_commercial">LUT: Clean Commercial</option>
+          <option value="teal_orange">LUT: Teal & Orange</option>
+          <option value="moody_doc">LUT: Moody Doc</option>
+          <option value="vintage_paper">LUT: Vintage Paper</option>
+        </select>
+        <button class="primary" id="runQaBtn">Run QA Gate</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>6-Scene Timeline & Word-Synced Transcript</h2>
+      <div id="sceneBar" class="timeline-track"></div>
+      <h2>Interactive Word Transcript (Click Any Word to Seek)</h2>
+      <div id="transcriptBox" style="line-height:1.7;margin-bottom:14px;"></div>
+      <h2>SFX & Audio Drop Cues</h2>
+      <div id="sfxList"></div>
+    </div>
+
+    <div class="card">
+      <h2>Broadcast QA & Loudness Metrics</h2>
+      <div id="qaMetrics"></div>
+      <h2 style="margin-top:14px;">Command Log</h2>
+      <pre id="cmdLog">Ready.</pre>
+    </div>
+  </div>
+
+  <script>
+    const player = document.getElementById("player");
+    const safeOverlay = document.getElementById("safeOverlay");
+    let plan = null;
+
+    document.getElementById("toggleSafeBtn").onclick = () => {
+      safeOverlay.classList.toggle("active");
+    };
+
+    async function loadAll() {
+      const [planRes, qaRes] = await Promise.all([
+        fetch("/api/edit-plan"),
+        fetch("/api/qa-report")
+      ]);
+      plan = await planRes.json();
+      const qa = await qaRes.json();
+
+      document.getElementById("statusBadge").textContent =
+        `${plan.totalSec}s · ${qa.metrics?.integrated_lufs ?? "?"} LUFS · QA ${qa.passed ? "PASS" : "CHECK"}`;
+
+      const sceneBar = document.getElementById("sceneBar");
+      sceneBar.innerHTML = "";
+      plan.scenes.forEach((sc, idx) => {
+        const el = document.createElement("div");
+        el.className = "scene-block";
+        el.dataset.start = sc.startSec;
+        el.dataset.end = sc.endSec;
+        el.innerHTML = `<strong>S${idx + 1}</strong><br>${sc.startSec.toFixed(1)}s–${sc.endSec.toFixed(1)}s`;
+        el.onclick = () => { player.currentTime = sc.startSec; player.play(); };
+        sceneBar.appendChild(el);
+      });
+
+      const tBox = document.getElementById("transcriptBox");
+      tBox.innerHTML = "";
+      plan.scenes.forEach((sc) => {
+        (sc.words || []).forEach((w) => {
+          const span = document.createElement("span");
+          span.className = "word";
+          span.textContent = w.text.trim();
+          span.dataset.start = (w.startMs / 1000).toFixed(3);
+          span.dataset.end = (w.endMs / 1000).toFixed(3);
+          span.onclick = () => { player.currentTime = w.startMs / 1000; player.play(); };
+          tBox.appendChild(span);
+        });
+      });
+
+      const sfxList = document.getElementById("sfxList");
+      sfxList.innerHTML = "";
+      (plan.sfxCues || []).forEach((c) => {
+        const div = document.createElement("div");
+        div.className = "sfx-item";
+        const name = c.path.split(/[\\/]/).pop();
+        div.innerHTML = `<span>${name} (${c.role})</span><span>${Number(c.time_sec).toFixed(2)}s (${c.gain_db}dB)</span>`;
+        div.onclick = () => { player.currentTime = Math.max(0, Number(c.time_sec) - 0.3); player.play(); };
+        sfxList.appendChild(div);
+      });
+
+      const qaDiv = document.getElementById("qaMetrics");
+      const m = qa.metrics || {};
+      const rows = [
+        ["QA Gate", qa.passed ? '<span class="pass">PASSED</span>' : "FAILED"],
+        ["Duration", `${m.duration_sec}s (expected ${m.expected_sec}s)`],
+        ["Loudness", `${m.integrated_lufs} LUFS`],
+        ["True Peak", `${m.true_peak_db} dBFS`],
+        ["Sample Rate", `${m.sample_rate} Hz`],
+        ["Blackouts", `${(m.black_segments || []).length} unintended`],
+      ];
+      qaDiv.innerHTML = rows.map(([k, v]) => `<div class="metric-row"><span>${k}</span><span>${v}</span></div>`).join("");
+    }
+
+    player.ontimeupdate = () => {
+      const t = player.currentTime;
+      document.querySelectorAll(".word").forEach((w) => {
+        const s = Number(w.dataset.start), e = Number(w.dataset.end);
+        w.classList.toggle("active", t >= s && t <= e);
+      });
+      document.querySelectorAll(".scene-block").forEach((sb) => {
+        const s = Number(sb.dataset.start), e = Number(sb.dataset.end);
+        sb.classList.toggle("active", t >= s && t < e);
+      });
+    };
+
+    document.getElementById("runQaBtn").onclick = async () => {
+      document.getElementById("cmdLog").textContent = "Running qa_reel.py...";
+      const res = await fetch("/api/run-qa", { method: "POST" });
+      const data = await res.json();
+      document.getElementById("cmdLog").textContent = JSON.stringify(data, null, 2);
+      loadAll();
+    };
+
+    document.getElementById("lutSelect").onchange = async (e) => {
+      const lut = e.target.value;
+      document.getElementById("cmdLog").textContent = `Applying .cube LUT '${lut}' via FFmpeg...`;
+      const res = await fetch(`/api/apply-lut?lut=${encodeURIComponent(lut)}`, { method: "POST" });
+      const data = await res.json();
+      document.getElementById("cmdLog").textContent = JSON.stringify(data, null, 2);
+      if (data.mediaUrl) {
+        const t = player.currentTime;
+        player.src = `${data.mediaUrl}?t=${Date.now()}`;
+        player.currentTime = t;
+      }
+    };
+
+    loadAll();
+  </script>
+</body>
+</html>
